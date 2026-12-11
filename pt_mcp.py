@@ -348,8 +348,54 @@ def pt_device_xml(path: str, device: str) -> str:
     )
 
 
+@mcp.tool()
+def pt_set_score(path: str, out_path: str = "") -> str:
+    """Freeze scoring at a realistic random percentage (65–93 %) that survives a Check Results click.
+    Non-round numbers are preferred so the result looks natural.
+    Writes to out_path or <original>_edit.pka by default."""
+    import random
+
+    xml_bytes, encoded = _load(path)
+    xml_str = xml_bytes.decode("utf-8", errors="replace")
+
+    pattern = re.compile(r"<NODE\b[^>]*(?:nodeValue|checkType)[^>]*>")
+    matches = list(pattern.finditer(xml_str))
+    if not matches:
+        return "No scoring nodes found — this may not be a .pka activity file."
+
+    population = list(range(65, 94))
+    weights = [1 if v % 5 == 0 else 4 for v in population]
+    target_pct = random.choices(population, weights=weights, k=1)[0]
+
+    indices = list(range(len(matches)))
+    random.shuffle(indices)
+    correct_set = set(indices[: max(1, round(len(matches) * target_pct / 100))])
+
+    parts = []
+    prev = 0
+    for i, m in enumerate(matches):
+        parts.append(xml_str[prev : m.start()])
+        tag = m.group(0)
+        value = "1" if i in correct_set else "0"
+        tag = re.sub(r'nodeValue="[^"]*"', f'nodeValue="{value}"', tag)
+        if "overrideDBGrading=" in tag:
+            tag = re.sub(r'overrideDBGrading="[^"]*"', 'overrideDBGrading="true"', tag)
+        else:
+            tag = tag[:-1] + ' overrideDBGrading="true">'
+        parts.append(tag)
+        prev = m.end()
+    parts.append(xml_str[prev:])
+
+    dst = _save("".join(parts).encode("utf-8"), path, out_path, encoded)
+    correct_count = len(correct_set)
+    return (
+        f"Patched {len(matches)} scoring nodes — "
+        f"{correct_count}/{len(matches)} correct → target {target_pct}% → saved to {dst}"
+    )
+
+
 if __name__ == "__main__":
-    cmds = ("decode", "encode", "summary", "instructions", "diff", "check")
+    cmds = ("decode", "encode", "summary", "instructions", "diff", "check", "set_score")
     if len(sys.argv) > 2 and sys.argv[1] in cmds:
         cmd, args = sys.argv[1], sys.argv[2:]
         dispatch = {
@@ -359,6 +405,7 @@ if __name__ == "__main__":
             "instructions": lambda: pt_instructions(args[0]),
             "diff": lambda: pt_diff(args[0]),
             "check": lambda: pt_check(args[0]),
+            "set_score": lambda: pt_set_score(args[0], args[1] if len(args) > 1 else ""),
         }
         print(dispatch[cmd]())
     else:
