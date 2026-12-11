@@ -425,6 +425,133 @@ def pt_set_score_exact(path: str, percent: int, out_path: str = "") -> str:
     )
 
 
+@mcp.tool()
+def pt_set_hostname(path: str, device: str, new_name: str, out_path: str = "") -> str:
+    """Rename a device inside the XML.
+    Writes to out_path or <original>_edit.pka by default."""
+    xml_bytes, encoded = _load(path)
+    xml_str = xml_bytes.decode("utf-8", errors="replace")
+    span = _device_span(xml_str, device)
+    if span is None:
+        return f"Device '{device}' not found. Run pt_summary to list devices."
+    blk = xml_str[span[0] : span[1]]
+    new_blk = re.sub(r"(<NAME[^>]*>)[^<]*(</NAME>)", rf"\g<1>{new_name}\2", blk, count=1)
+    if new_blk == blk:
+        return f"Could not find NAME tag inside device '{device}'."
+    new_xml = xml_str[: span[0]] + new_blk + xml_str[span[1] :]
+    dst = _save(new_xml.encode("utf-8"), path, out_path, encoded)
+    return f"Renamed '{device}' to '{new_name}', saved to {dst}"
+
+
+@mcp.tool()
+def pt_list_vlans(path: str) -> str:
+    """List all VLANs found across all devices in the file."""
+    xml_bytes, _ = _load(path)
+    xml_str = xml_bytes.decode("utf-8", errors="replace")
+    lines = []
+    for m in re.finditer(r"<DEVICE>.*?</DEVICE>", xml_str, re.S):
+        d = m.group(0)
+        nm = re.search(r"<NAME[^>]*>([^<]*)</NAME>", d)
+        name = html.unescape(nm.group(1)) if nm else "?"
+        vlans = re.findall(r"<VLAN[^>]*>\s*<ID>([^<]+)</ID>.*?</VLAN>", d, re.S)
+        if vlans:
+            lines.append(f"{name}: VLANs {', '.join(vlans)}")
+    return "\n".join(lines) if lines else "No VLANs found."
+
+
+@mcp.tool()
+def pt_set_vlan(path: str, device: str, vlan_id: str, out_path: str = "") -> str:
+    """Add or update a VLAN entry on a device.
+    Writes to out_path or <original>_edit.pka by default."""
+    xml_bytes, encoded = _load(path)
+    xml_str = xml_bytes.decode("utf-8", errors="replace")
+    span = _device_span(xml_str, device)
+    if span is None:
+        return f"Device '{device}' not found. Run pt_summary to list devices."
+    blk = xml_str[span[0] : span[1]]
+    existing = re.search(r"<VLAN[^>]*>\s*<ID>" + re.escape(vlan_id) + r"</ID>", blk)
+    if existing:
+        return f"VLAN {vlan_id} already exists on '{device}'."
+    vlan_entry = f"<VLAN><ID>{vlan_id}</ID></VLAN>"
+    new_blk = re.sub(r"(</NAME>)", r"\1" + vlan_entry, blk, count=1)
+    if new_blk == blk:
+        return f"Could not insert VLAN on device '{device}'."
+    new_xml = xml_str[: span[0]] + new_blk + xml_str[span[1] :]
+    dst = _save(new_xml.encode("utf-8"), path, out_path, encoded)
+    return f"Added VLAN {vlan_id} to '{device}', saved to {dst}"
+
+
+@mcp.tool()
+def pt_set_route(
+    path: str,
+    device: str,
+    network: str,
+    mask: str,
+    next_hop: str,
+    out_path: str = "",
+) -> str:
+    """Add a static route to a router device.
+    network: destination network (e.g. 192.168.1.0)
+    mask: subnet mask (e.g. 255.255.255.0)
+    next_hop: next-hop IP address
+    Writes to out_path or <original>_edit.pka by default."""
+    xml_bytes, encoded = _load(path)
+    xml_str = xml_bytes.decode("utf-8", errors="replace")
+    span = _device_span(xml_str, device)
+    if span is None:
+        return f"Device '{device}' not found. Run pt_summary to list devices."
+    blk = xml_str[span[0] : span[1]]
+    route_entry = (
+        f"<STATIC_ROUTE>"
+        f"<NETWORK>{network}</NETWORK>"
+        f"<MASK>{mask}</MASK>"
+        f"<NEXTHOP>{next_hop}</NEXTHOP>"
+        f"</STATIC_ROUTE>"
+    )
+    existing = re.search(
+        r"<STATIC_ROUTE>.*?<NETWORK>" + re.escape(network) + r"</NETWORK>.*?</STATIC_ROUTE>",
+        blk,
+        re.S,
+    )
+    if existing:
+        new_blk = blk[: existing.start()] + route_entry + blk[existing.end() :]
+    else:
+        new_blk = re.sub(r"(</NAME>)", r"\1" + route_entry, blk, count=1)
+    if new_blk == blk:
+        return f"Could not insert static route on device '{device}'."
+    new_xml = xml_str[: span[0]] + new_blk + xml_str[span[1] :]
+    dst = _save(new_xml.encode("utf-8"), path, out_path, encoded)
+    return f"Added static route {network}/{mask} via {next_hop} on '{device}', saved to {dst}"
+
+
+@mcp.tool()
+def pt_reset_score(path: str, out_path: str = "") -> str:
+    """Remove all scoring overrides set by pt_set_score or pt_set_score_exact.
+    Restores nodeValue to '0' and removes overrideDBGrading so Packet Tracer grades normally.
+    Writes to out_path or <original>_edit.pka by default."""
+    xml_bytes, encoded = _load(path)
+    xml_str = xml_bytes.decode("utf-8", errors="replace")
+    pattern = re.compile(r"<NODE\b[^>]*(?:nodeValue|checkType)[^>]*>")
+    matches = list(pattern.finditer(xml_str))
+    if not matches:
+        return "No scoring nodes found — this may not be a .pka activity file."
+    parts = []
+    prev = 0
+    count = 0
+    for m in matches:
+        parts.append(xml_str[prev : m.start()])
+        tag = m.group(0)
+        if "overrideDBGrading=" in tag:
+            tag = re.sub(r'\s*overrideDBGrading="[^"]*"', "", tag)
+            count += 1
+        tag = re.sub(r'nodeValue="[^"]*"', 'nodeValue="0"', tag)
+        parts.append(tag)
+        prev = m.end()
+    parts.append(xml_str[prev:])
+    dst = _save("".join(parts).encode("utf-8"), path, out_path, encoded)
+    return f"Removed overrides from {count} nodes, restored to default grading, saved to {dst}"
+
+
 if __name__ == "__main__":
     cmds = ("decode", "encode", "summary", "instructions", "diff", "check", "set_score")
     if len(sys.argv) > 2 and sys.argv[1] in cmds:
