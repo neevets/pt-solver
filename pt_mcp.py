@@ -399,7 +399,7 @@ def pt_set_score(path: str, out_path: str = "") -> str:
     dst = _save(new_xml.encode("utf-8"), path, out_path, encoded)
     return (
         f"Patched {total} scoring nodes — "
-        f"{correct_count}/{total} correct → target {target_pct}% → saved to {dst}"
+        f"{correct_count}/{total} correct, target {target_pct}%, saved to {dst}"
     )
 
 
@@ -421,7 +421,7 @@ def pt_set_score_exact(path: str, percent: int, out_path: str = "") -> str:
     dst = _save(new_xml.encode("utf-8"), path, out_path, encoded)
     return (
         f"Patched {total} scoring nodes — "
-        f"{correct_count}/{total} correct → target {percent}% → saved to {dst}"
+        f"{correct_count}/{total} correct, target {percent}%, saved to {dst}"
     )
 
 
