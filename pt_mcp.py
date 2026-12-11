@@ -348,24 +348,13 @@ def pt_device_xml(path: str, device: str) -> str:
     )
 
 
-@mcp.tool()
-def pt_set_score(path: str, out_path: str = "") -> str:
-    """Freeze scoring at a realistic random percentage (65–93 %) that survives a Check Results click.
-    Non-round numbers are preferred so the result looks natural.
-    Writes to out_path or <original>_edit.pka by default."""
+def _apply_score(xml_str: str, target_pct: int):
     import random
-
-    xml_bytes, encoded = _load(path)
-    xml_str = xml_bytes.decode("utf-8", errors="replace")
 
     pattern = re.compile(r"<NODE\b[^>]*(?:nodeValue|checkType)[^>]*>")
     matches = list(pattern.finditer(xml_str))
     if not matches:
-        return "No scoring nodes found — this may not be a .pka activity file."
-
-    population = list(range(65, 94))
-    weights = [1 if v % 5 == 0 else 4 for v in population]
-    target_pct = random.choices(population, weights=weights, k=1)[0]
+        return None, 0, 0
 
     indices = list(range(len(matches)))
     random.shuffle(indices)
@@ -385,12 +374,54 @@ def pt_set_score(path: str, out_path: str = "") -> str:
         parts.append(tag)
         prev = m.end()
     parts.append(xml_str[prev:])
+    return "".join(parts), len(correct_set), len(matches)
 
-    dst = _save("".join(parts).encode("utf-8"), path, out_path, encoded)
-    correct_count = len(correct_set)
+
+@mcp.tool()
+def pt_set_score(path: str, out_path: str = "") -> str:
+    """Freeze scoring at a realistic random percentage (65–93 %) that survives a Check Results click.
+    Non-round numbers are preferred so the result looks natural.
+    Use pt_set_score_exact to specify a target percentage instead.
+    Writes to out_path or <original>_edit.pka by default."""
+    import random
+
+    xml_bytes, encoded = _load(path)
+    xml_str = xml_bytes.decode("utf-8", errors="replace")
+
+    population = list(range(65, 94))
+    weights = [1 if v % 5 == 0 else 4 for v in population]
+    target_pct = random.choices(population, weights=weights, k=1)[0]
+
+    new_xml, correct_count, total = _apply_score(xml_str, target_pct)
+    if new_xml is None:
+        return "No scoring nodes found — this may not be a .pka activity file."
+
+    dst = _save(new_xml.encode("utf-8"), path, out_path, encoded)
     return (
-        f"Patched {len(matches)} scoring nodes — "
-        f"{correct_count}/{len(matches)} correct → target {target_pct}% → saved to {dst}"
+        f"Patched {total} scoring nodes — "
+        f"{correct_count}/{total} correct → target {target_pct}% → saved to {dst}"
+    )
+
+
+@mcp.tool()
+def pt_set_score_exact(path: str, percent: int, out_path: str = "") -> str:
+    """Freeze scoring at a specific percentage chosen by the user (0–100).
+    Survives a Check Results click.
+    Writes to out_path or <original>_edit.pka by default."""
+    if not 0 <= percent <= 100:
+        return "percent must be between 0 and 100."
+
+    xml_bytes, encoded = _load(path)
+    xml_str = xml_bytes.decode("utf-8", errors="replace")
+
+    new_xml, correct_count, total = _apply_score(xml_str, percent)
+    if new_xml is None:
+        return "No scoring nodes found — this may not be a .pka activity file."
+
+    dst = _save(new_xml.encode("utf-8"), path, out_path, encoded)
+    return (
+        f"Patched {total} scoring nodes — "
+        f"{correct_count}/{total} correct → target {percent}% → saved to {dst}"
     )
 
 
