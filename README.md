@@ -89,8 +89,8 @@ python pt_mcp.py encode       exam.xml exam_new.pka
 
 ## DMCA
 
-This project contains no Cisco software, firmware, or copyrighted assets. It operates solely on files that belong to the user. If you believe any content in this repository infringes your copyright, contact the repository owner via GitHub before filing a takedown, as the concern can likely be resolved without one
+This project contains no Cisco software, firmware, or copyrighted assets. It operates solely on files that belong to the user. If you believe any content in this repository infringes your copyright, contact me via GitHub before filing a takedown, as the concern can likely be resolved without one
 
 ## Disclaimer
 
-This tool is provided for educational and authorized testing purposes only. The user is solely responsible for how it is used. The author assumes no liability for any misuse, academic dishonesty, violation of institutional policies, or any damages arising from the use of this software. Use it only on files you own or have explicit permission to modify
+This tool is provided for educational and authorized testing purposes only. The user is solely responsible for how it is used. I assume no liability for any misuse, academic dishonesty, violation of institutional policies, or any damages arising from the use of this software. Use it only on files you own or have explicit permission to modify
