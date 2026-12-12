@@ -42,10 +42,19 @@ pip install mcp
 claude mcp add packet-tracer -- python /path/to/pt-solver/pt_mcp.py
 ```
 
-**Add to ChatGPT**
+**Add to ChatGPT Desktop (Mac)**
 
-```
-chatgpt mcp add packet-tracer -- python /path/to/pt-solver/pt_mcp.py
+Edit `~/Library/Application Support/ChatGPT/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "packet-tracer": {
+      "command": "python",
+      "args": ["/path/to/pt-solver/pt_mcp.py"]
+    }
+  }
+}
 ```
 
 **Any other MCP-compatible AI**
